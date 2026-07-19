@@ -1,0 +1,144 @@
+import type { INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import request from 'supertest';
+import type { App } from 'supertest/types';
+import { AppModule } from './../src/app.module';
+
+const validBody = {
+  category: 'tops',
+  colour: 'blue',
+  user_id: 'user-123',
+  brand: 'Brooks Brothers',
+  size: 'M',
+  image_url: 'https://example.com/shirt.jpg',
+  purchase_date: '2024-01-15',
+  purchase_price: 89.99,
+};
+
+interface ItemResponse {
+  id: string;
+  category: string;
+  colour: string;
+  user_id: string;
+  brand: string;
+  size: string;
+  image_url: string;
+  purchase_date: string;
+  purchase_price: number;
+}
+
+const UNKNOWN_UUID = '00000000-0000-4000-8000-000000000000';
+
+describe('Items (e2e)', () => {
+  let app: INestApplication<App>;
+
+  beforeAll(async () => {
+    const moduleFixture = await Test.createTestingModule({
+      imports: [AppModule],
+    }).compile();
+
+    app = moduleFixture.createNestApplication();
+    await app.init();
+  });
+
+  afterAll(async () => {
+    await app.close();
+  });
+
+  const createItem = async (): Promise<ItemResponse> => {
+    const res = await request(app.getHttpServer()).post('/items').send(validBody).expect(201);
+    return res.body as ItemResponse;
+  };
+
+  describe('POST /items', () => {
+    it('creates an item, generating id and normalising the date', async () => {
+      const item = await createItem();
+
+      expect(item.id).toMatch(/^[0-9a-f-]{36}$/);
+      expect(item.purchase_date).toBe('2024-01-15T00:00:00.000Z');
+      expect(item).toMatchObject({ category: 'tops', colour: 'blue', purchase_price: 89.99 });
+    });
+
+    it('400s with per-field messages on an invalid body', async () => {
+      const res = await request(app.getHttpServer()).post('/items').send({ category: 'hats' }).expect(400);
+
+      const { message } = res.body as { message: string[] };
+      expect(message).toEqual(expect.arrayContaining([expect.stringContaining('category')]));
+      expect(message.length).toBeGreaterThan(1); // every missing field reported too
+    });
+
+    it('400s on unknown fields', async () => {
+      await request(app.getHttpServer())
+        .post('/items')
+        .send({ ...validBody, foo: 'bar' })
+        .expect(400);
+    });
+  });
+
+  describe('GET /items', () => {
+    it('returns the { data, count } envelope', async () => {
+      await createItem();
+
+      const res = await request(app.getHttpServer()).get('/items').expect(200);
+
+      const { data, count } = res.body as { data: ItemResponse[]; count: number };
+      expect(Array.isArray(data)).toBe(true);
+      expect(count).toBe(data.length);
+    });
+  });
+
+  describe('GET /items/:id', () => {
+    it('returns a bare item', async () => {
+      const item = await createItem();
+
+      const res = await request(app.getHttpServer()).get(`/items/${item.id}`).expect(200);
+
+      expect(res.body).toEqual(item);
+    });
+
+    it('400s on a malformed id', async () => {
+      await request(app.getHttpServer()).get('/items/not-a-uuid').expect(400);
+    });
+
+    it('404s on an unknown id', async () => {
+      await request(app.getHttpServer()).get(`/items/${UNKNOWN_UUID}`).expect(404);
+    });
+  });
+
+  describe('PATCH /items/:id', () => {
+    it('updates only the provided fields', async () => {
+      const item = await createItem();
+
+      const res = await request(app.getHttpServer()).patch(`/items/${item.id}`).send({ colour: 'red' }).expect(200);
+
+      expect(res.body).toEqual({ ...item, colour: 'red' });
+    });
+
+    it('400s on an invalid value', async () => {
+      const item = await createItem();
+
+      await request(app.getHttpServer()).patch(`/items/${item.id}`).send({ purchase_price: -5 }).expect(400);
+    });
+
+    it('400s when a field is explicitly null', async () => {
+      const item = await createItem();
+
+      await request(app.getHttpServer()).patch(`/items/${item.id}`).send({ colour: null }).expect(400);
+    });
+
+    it('404s on an unknown id', async () => {
+      await request(app.getHttpServer()).patch(`/items/${UNKNOWN_UUID}`).send({ colour: 'red' }).expect(404);
+    });
+  });
+
+  describe('DELETE /items/:id', () => {
+    it('204s with no body, then 404s on repeat', async () => {
+      const item = await createItem();
+
+      const res = await request(app.getHttpServer()).delete(`/items/${item.id}`).expect(204);
+      expect(res.body).toEqual({});
+
+      await request(app.getHttpServer()).delete(`/items/${item.id}`).expect(404);
+    });
+  });
+});
