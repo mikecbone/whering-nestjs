@@ -1,4 +1,17 @@
-import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Patch, Post } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Res,
+} from '@nestjs/common';
+import type { Response } from 'express';
 import { CreateItemDto } from './dto/create-item.dto';
 import type { ListItemsResponse } from './dto/list-items-response.dto';
 import { UpdateItemDto } from './dto/update-item.dto';
@@ -10,8 +23,10 @@ export class ItemsController {
   constructor(private readonly itemsService: ItemsService) {}
 
   @Post()
-  create(@Body() createItemDto: CreateItemDto): ClothingItem {
-    return this.itemsService.create(createItemDto);
+  create(@Body() createItemDto: CreateItemDto, @Res({ passthrough: true }) response: Response): ClothingItem {
+    const item = this.itemsService.create(createItemDto);
+    response.setHeader('Location', `/items/${item.id}`);
+    return item;
   }
 
   @Get()

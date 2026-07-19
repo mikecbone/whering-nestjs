@@ -124,6 +124,13 @@ describe('Items (e2e)', () => {
           .expect(400);
       },
     );
+
+    it('sets the Location header on create', async () => {
+      const res = await request(app.getHttpServer()).post('/items').send(validBody).expect(201);
+
+      const { id } = res.body as ItemResponse;
+      expect(res.headers['location']).toBe(`/items/${id}`);
+    });
   });
 
   describe('GET /items', () => {
