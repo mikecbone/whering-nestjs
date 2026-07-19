@@ -96,7 +96,10 @@ describe('ItemsService', () => {
     const created = service.create(createDto);
 
     created.colour = 'mutated';
+    created.purchase_date.setFullYear(1999);
 
-    expect(service.findOne(created.id).colour).toBe('blue');
+    const stored = service.findOne(created.id);
+    expect(stored.colour).toBe('blue');
+    expect(stored.purchase_date.getFullYear()).toBe(2024);
   });
 });

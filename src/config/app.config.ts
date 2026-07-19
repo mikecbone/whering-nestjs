@@ -14,5 +14,5 @@ export function validate<T extends Record<string, unknown>>(config: T) {
 }
 
 export default registerAs('app', () => ({
-  port: Number(process.env['PORT'] ?? 3000),
+  port: Number(process.env['PORT']),
 }));

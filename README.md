@@ -59,6 +59,8 @@ Controller handles HTTP (routes, status codes, shapes), service holds the rules 
   No pagination, filtering, or sorting; insertion order
 - **Routes are unversioned:**
   The brief names `POST /items` etc, so I didn't prefix them. Starting a real API I'd version with Nest's `enableVersioning`
+- **Every field is patchable, including `user_id`:**
+  The brief doesn't restrict PATCH. With auth in place `user_id` would become immutable, otherwise it's an ownership nightmare :)
 
 ### Deliberately out of scope
 
