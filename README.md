@@ -1,98 +1,75 @@
-<p align="center">
-  <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
-</p>
+# Wardrobe API
 
-[circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/master?token=abc123def456
-[circleci-url]: https://circleci.com/gh/nestjs/nest
+Clothing items CRUD application. NestJS + TypeScript, with data stored in memory.
 
-  <p align="center">A progressive <a href="http://nodejs.org" target="_blank">Node.js</a> framework for building efficient and scalable server-side applications.</p>
-    <p align="center">
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/v/@nestjs/core.svg" alt="NPM Version" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/l/@nestjs/core.svg" alt="Package License" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/dm/@nestjs/common.svg" alt="NPM Downloads" /></a>
-<a href="https://circleci.com/gh/nestjs/nest" target="_blank"><img src="https://img.shields.io/circleci/build/github/nestjs/nest/master" alt="CircleCI" /></a>
-<a href="https://discord.gg/G7Qnnhy" target="_blank"><img src="https://img.shields.io/badge/discord-online-brightgreen.svg" alt="Discord"/></a>
-<a href="https://opencollective.com/nest#backer" target="_blank"><img src="https://opencollective.com/nest/backers/badge.svg" alt="Backers on Open Collective" /></a>
-<a href="https://opencollective.com/nest#sponsor" target="_blank"><img src="https://opencollective.com/nest/sponsors/badge.svg" alt="Sponsors on Open Collective" /></a>
-  <a href="https://paypal.me/kamilmysliwiec" target="_blank"><img src="https://img.shields.io/badge/Donate-PayPal-ff3f59.svg" alt="Donate us"/></a>
-    <a href="https://opencollective.com/nest#sponsor"  target="_blank"><img src="https://img.shields.io/badge/Support%20us-Open%20Collective-41B883.svg" alt="Support us"></a>
-  <a href="https://twitter.com/nestframework" target="_blank"><img src="https://img.shields.io/twitter/follow/nestframework.svg?style=social&label=Follow" alt="Follow us on Twitter"></a>
-</p>
-  <!--[![Backers on Open Collective](https://opencollective.com/nest/backers/badge.svg)](https://opencollective.com/nest#backer)
-  [![Sponsors on Open Collective](https://opencollective.com/nest/sponsors/badge.svg)](https://opencollective.com/nest#sponsor)-->
+## Running it
 
-## Description
-
-[Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
-
-## Project setup
+Needs Node >= 24.
 
 ```bash
-$ npm install
+npm ci
+npm run start:dev
 ```
 
-## Compile and run the project
+API runs on http://localhost:3000 (or `PORT` if set).
 
 ```bash
-# development
-$ npm run start
-
-# watch mode
-$ npm run start:dev
-
-# production mode
-$ npm run start:prod
+npm test          # unit tests
+npm run test:e2e  # endpoint tests
+npm run check     # typecheck + lint + format
 ```
 
-## Run tests
+## Endpoints
 
-```bash
-# unit tests
-$ npm run test
+| Method | Path       | Success                       | Errors                  |
+| ------ | ---------- | ----------------------------- | ----------------------- |
+| POST   | /items     | 201, created item + Location  | 400 validation          |
+| GET    | /items     | 200, `{ data, count }`        |                         |
+| GET    | /items/:id | 200, item                     | 400 bad uuid, 404       |
+| PATCH  | /items/:id | 200, updated item             | 400, 404                |
+| DELETE | /items/:id | 204                           | 400, 404                |
 
-# e2e tests
-$ npm run test:e2e
 
-# test coverage
-$ npm run test:cov
-```
+## Structure
 
-## Deployment
+Controller handles HTTP (routes, status codes, shapes), service holds the rules (404s, merge semantics), storage sits behind an abstract `ItemsRepository` with an in-memory Map implementation. Swapping in a real database is a new repository class plus the provider binding, adjusting for async operations.
 
-When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.
+## Decisions & Assumptions
 
-If you are looking for a cloud-based platform to deploy your NestJS application, check out [Mau](https://mau.nestjs.com), our official platform for deploying NestJS applications on AWS. Mau makes deployment straightforward and fast, requiring just a few simple steps:
+### Input validation
 
-```bash
-$ npm install -g @nestjs/mau
-$ mau deploy
-```
+- **Unknown body fields are a 400, not silently stripped:**
+  Whitelist-and-strip is more common, but I went with loud over lenient.
+- **`null` in a PATCH is rejected, not treated as "clear this field":**
+  If the product needed clearable fields I'd allow `null` on a per-field basis
+- **Required strings are trimmed before validation:**
+  Whitespace-only values are rejected, stored values are normalised
+- **`image_url` is validated as a URL:**
+  http/https only, no embedded creds
+- **`purchase_date` accepts `YYYY-MM-DD` or RFC3339 timestamps with an explicit timezone:**
+  Rejects numbers (`0` would become 1970), ambiguous formats (`01/02/2024`), impossible dates (`2024-02-30`, which JS silently rolls into March) and timezone-less timestamps (server-timezone-dependent results). No future-date prevention added
+- **`purchase_price` is any non-negative number:**
+  Decimals allowed (`89.99` per the sample), currency implicit. With a database I'd store integer pence rather than floats
 
-With Mau, you can deploy your application in just a few clicks, allowing you to focus on building features rather than managing infrastructure.
+### Reading the brief
 
-## Resources
+- **`user_id` is a trusted, opaque string from the request body:**
+  Following the brief's sample
+- **"List all items" is taken literally:**
+  No pagination, filtering, or sorting; insertion order
+- **Routes are unversioned:**
+  The brief names `POST /items` etc, so I didn't prefix them. Starting a real API I'd version with Nest's `enableVersioning`
 
-Check out a few resources that may come in handy when working with NestJS:
+### Deliberately out of scope
 
-- Visit the [NestJS Documentation](https://docs.nestjs.com) to learn more about the framework.
-- For questions and support, please visit our [Discord channel](https://discord.gg/G7Qnnhy).
-- To dive deeper and get more hands-on experience, check out our official video [courses](https://courses.nestjs.com/).
-- Deploy your application to AWS with the help of [NestJS Mau](https://mau.nestjs.com) in just a few clicks.
-- Visualize your application graph and interact with the NestJS application in real-time using [NestJS Devtools](https://devtools.nestjs.com).
-- Need help with your project (part-time to full-time)? Check out our official [enterprise support](https://enterprise.nestjs.com).
-- To stay in the loop and get updates, follow us on [X](https://x.com/nestframework) and [LinkedIn](https://linkedin.com/company/nestjs).
-- Looking for a job, or have a job to offer? Check out our official [Jobs board](https://jobs.nestjs.com).
+- **Duplicate items are allowed, retries aren't handled:**
+  Two identical items are legitimately two items (no natural key). Retry-duplication is a risk that could be solved with the standard `Idempotency-Key` header (same key replays the original response, keys cached in Redis with a TTL)
+- **General-purpose REST API, not mobile focused:**
+  If it were explicitly mobile-first there'd be more focus on features like `created_at`/`updated_at` + ETags (client caching and sync), pagination, idempotency keys on POST, and image URL variants/presigned upload rather than a single `image_url`
 
-## Support
+### Tooling
 
-Nest is an MIT-licensed open source project. It can grow thanks to the sponsors and support by the amazing backers. If you'd like to join them, please [read more here](https://docs.nestjs.com/support).
-
-## Stay in touch
-
-- Author - [Kamil Myśliwiec](https://twitter.com/kammysliwiec)
-- Website - [https://nestjs.com](https://nestjs.com/)
-- Twitter - [@nestframework](https://twitter.com/nestframework)
-
-## License
-
-Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+- **Strict TypeScript:**
+  The app is written in strict mode with the `strict` tsconfig flag
+- **Zod & class-validator:**
+  Using class-validator for DTOs because it's what NestJS 11 integrates natively. The config `validate` hook is library-agnostic so Zod over Joi because NestJS 12 adds Standard Schema support in route decorators, making Zod first-class for DTOs in the future
